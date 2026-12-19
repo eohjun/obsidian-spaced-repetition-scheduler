@@ -289,25 +289,21 @@ export class CalloutReviewRepository implements IReviewRepository {
 
     const noteEntries = Object.entries(index.notes);
 
-    for (const [noteId, entry] of noteEntries) {
-      // ⚠️ Cross-platform: fileExists 사용 (adapter 폴백 포함)
-      const exists = await this.fileUtils.fileExists(entry.path);
-      if (!exists) continue;
-
-      const content = await this.fileUtils.readFile(entry.path);
-      if (content === null) continue;
-
-      // 콜아웃에서 기존 srs 데이터 확인
-      const srsData = this.parseCallout(content);
-
-      if (srsData) {
-        // 기존 SM2 상태 사용
-        const card = await this.toReviewCardFromPath(entry.path, srsData);
-        this.cache.set(card.noteId, card);
-      } else {
-        // 새 노트: 기본 SM2 상태로 초기화 (nextReview = 먼 미래)
-        const card = await this.createDefaultCardFromPath(noteId, entry.path);
-        this.cache.set(noteId, card);
+    // Keep the index order used for new cards, even when reads finish out of order.
+    const batchSize = 8;
+    for (let i = 0; i < noteEntries.length; i += batchSize) {
+      const batch = noteEntries.slice(i, i + batchSize);
+      const cards = await Promise.all(batch.map(async ([noteId, { path }]) => {
+        if (!await this.fileUtils.fileExists(path)) return null;
+        const content = await this.fileUtils.readFile(path);
+        if (content === null) return null;
+        const srsData = this.parseCallout(content);
+        return srsData
+          ? this.toReviewCardFromPath(path, srsData)
+          : this.createDefaultCardFromPath(noteId, path);
+      }));
+      for (const card of cards) {
+        if (card) this.cache.set(card.noteId, card);
       }
     }
   }

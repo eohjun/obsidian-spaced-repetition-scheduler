@@ -16,12 +16,13 @@ import type {
 } from '../../core/domain/interfaces/llm-provider.interface';
 import { BaseProvider } from './base-provider';
 import {
+  AI_PROVIDERS,
   buildOpenAIBody,
   parseOpenAIResponse,
   getOpenAIHeaders,
 } from 'obsidian-llm-shared';
 
-const OPENAI_API_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
+const OPENAI_API_ENDPOINT = `${AI_PROVIDERS.openai.endpoint}/chat/completions`;
 
 export class OpenAIProvider extends BaseProvider {
   readonly name = 'OpenAI';
@@ -69,9 +70,9 @@ export class OpenAIProvider extends BaseProvider {
   async testApiKey(apiKey: string): Promise<boolean> {
     try {
       const response = await this.makeRequest<{ data?: unknown[] }>({
-        url: 'https://api.openai.com/v1/models',
+        url: `${AI_PROVIDERS.openai.endpoint}/models`,
         method: 'GET',
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: getOpenAIHeaders(apiKey),
       });
       return Array.isArray(response?.data);
     } catch {

@@ -5,7 +5,7 @@
 
 import type { QuestionType } from '../core/domain/entities/quiz';
 import type { AIProvider } from '../core/application/services/ai-service';
-import { isDeprecatedModel, getProviderConfig } from 'obsidian-llm-shared';
+import { AI_PROVIDERS, getModelsByProvider, isDeprecatedModel, getModelConfig, getProviderConfig } from 'obsidian-llm-shared';
 
 // =============================================================================
 // Settings Interface
@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS: SRSSettings = {
   ai: {
     provider: 'openai',
     apiKeys: {},
-    model: 'gpt-5.4-nano',
+    model: AI_PROVIDERS.openai.defaultModel,
   },
 
   review: {
@@ -116,29 +116,21 @@ export interface ModelOption {
   description?: string;
 }
 
+function modelOptions(provider: AIProvider): ModelOption[] {
+  return getModelsByProvider(provider)
+    .filter((model) => !model.deprecated)
+    .map((model) => ({
+      id: model.id,
+      name: model.displayName,
+      description: `$${model.inputCostPer1M}/$${model.outputCostPer1M} per 1M input/output tokens`,
+    }));
+}
+
 export const PROVIDER_MODELS: Record<AIProvider, ModelOption[]> = {
-  claude: [
-    { id: 'claude-opus-4-7', name: 'Claude Opus 4.7', description: 'Latest flagship' },
-    { id: 'claude-opus-4-6', name: 'Claude Opus 4.6', description: 'Previous flagship' },
-    { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', description: 'Balanced quality' },
-    { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', description: 'Fast' },
-  ],
-  openai: [
-    { id: 'gpt-5.5', name: 'GPT-5.5', description: 'Latest flagship (Reasoning)' },
-    { id: 'gpt-5.4', name: 'GPT-5.4', description: 'Standard (Reasoning)' },
-    { id: 'gpt-5.4-mini', name: 'GPT-5.4 Mini', description: 'Mid-tier (Reasoning)' },
-    { id: 'gpt-5.4-nano', name: 'GPT-5.4 Nano', description: 'Fast and economical' },
-  ],
-  gemini: [
-    { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro', description: 'Best quality' },
-    { id: 'gemini-3.1-flash-lite-preview', name: 'Gemini 3.1 Flash-Lite', description: 'Fast and economical' },
-    { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: 'Balanced (legacy)' },
-  ],
-  grok: [
-    { id: 'grok-4.3', name: 'Grok 4.3', description: 'xAI recommended (Reasoning)' },
-    { id: 'grok-4-1-fast', name: 'Grok 4.1 Fast', description: 'Reasoning' },
-    { id: 'grok-4-1-fast-non-reasoning', name: 'Grok 4.1 Fast (NR)', description: 'Non-reasoning' },
-  ],
+  claude: modelOptions('claude'),
+  openai: modelOptions('openai'),
+  gemini: modelOptions('gemini'),
+  grok: modelOptions('grok'),
 };
 
 // =============================================================================
@@ -186,16 +178,20 @@ export function migrateSettings(oldSettings: Partial<SRSSettings>): SRSSettings 
   const merged: SRSSettings = {
     ...DEFAULT_SETTINGS,
     ...oldSettings,
-    ai: { ...DEFAULT_SETTINGS.ai, ...oldSettings.ai },
+    ai: {
+      ...DEFAULT_SETTINGS.ai,
+      ...oldSettings.ai,
+      apiKeys: { ...DEFAULT_SETTINGS.ai.apiKeys, ...oldSettings.ai?.apiKeys },
+    },
     review: { ...DEFAULT_SETTINGS.review, ...oldSettings.review },
     quiz: { ...DEFAULT_SETTINGS.quiz, ...oldSettings.quiz },
     notifications: { ...DEFAULT_SETTINGS.notifications, ...oldSettings.notifications },
     advanced: { ...DEFAULT_SETTINGS.advanced, ...oldSettings.advanced },
   };
-  if (merged.ai.model && isDeprecatedModel(merged.ai.model)) {
+  if (isDeprecatedModel(merged.ai.model) || getModelConfig(merged.ai.model)?.provider !== merged.ai.provider) {
     const fallback = getProviderConfig(merged.ai.provider)?.defaultModel;
     if (fallback) {
-      console.warn(`[srs] Migrated deprecated model ${merged.ai.model} → ${fallback}`);
+      console.warn(`[srs] Migrated invalid model ${merged.ai.model} → ${fallback}`);
       merged.ai.model = fallback;
     }
   }

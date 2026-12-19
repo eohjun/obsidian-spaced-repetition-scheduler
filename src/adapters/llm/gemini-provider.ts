@@ -10,12 +10,13 @@ import type {
 } from '../../core/domain/interfaces/llm-provider.interface';
 import { BaseProvider } from './base-provider';
 import {
+  AI_PROVIDERS,
   buildGeminiBody,
   parseGeminiResponse,
   getGeminiGenerateUrl,
 } from 'obsidian-llm-shared';
 
-const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_BASE_URL = AI_PROVIDERS.gemini.endpoint;
 
 export class GeminiProvider extends BaseProvider {
   readonly name = 'Gemini';

@@ -17,12 +17,13 @@ import type {
 } from '../../core/domain/interfaces/llm-provider.interface';
 import { BaseProvider } from './base-provider';
 import {
+  AI_PROVIDERS,
   buildAnthropicBody,
   parseAnthropicResponse,
   getAnthropicHeaders,
 } from 'obsidian-llm-shared';
 
-const CLAUDE_API_ENDPOINT = 'https://api.anthropic.com/v1/messages';
+const CLAUDE_API_ENDPOINT = `${AI_PROVIDERS.claude.endpoint}/messages`;
 
 export class ClaudeProvider extends BaseProvider {
   readonly name = 'Claude';
@@ -70,12 +71,9 @@ export class ClaudeProvider extends BaseProvider {
   async testApiKey(apiKey: string): Promise<boolean> {
     try {
       const response = await this.makeRequest<{ data?: unknown[] }>({
-        url: 'https://api.anthropic.com/v1/models',
+        url: `${AI_PROVIDERS.claude.endpoint}/models`,
         method: 'GET',
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
+        headers: getAnthropicHeaders(apiKey),
       });
       return Array.isArray(response?.data);
     } catch {

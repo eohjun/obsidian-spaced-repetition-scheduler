@@ -10,11 +10,13 @@ import type {
 } from '../../core/domain/interfaces/llm-provider.interface';
 import { BaseProvider } from './base-provider';
 import {
+  AI_PROVIDERS,
+  getGrokHeaders,
   buildGrokBody,
   parseGrokResponse,
 } from 'obsidian-llm-shared';
 
-const GROK_API_ENDPOINT = 'https://api.x.ai/v1/chat/completions';
+const GROK_API_ENDPOINT = `${AI_PROVIDERS.grok.endpoint}/chat/completions`;
 
 export class GrokProvider extends BaseProvider {
   readonly name = 'Grok';
@@ -36,10 +38,7 @@ export class GrokProvider extends BaseProvider {
       const json = await this.makeRequest<Record<string, unknown>>({
         url: GROK_API_ENDPOINT,
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
+        headers: getGrokHeaders(this.apiKey),
         body: JSON.stringify(body),
       });
 
@@ -65,9 +64,9 @@ export class GrokProvider extends BaseProvider {
   async testApiKey(apiKey: string): Promise<boolean> {
     try {
       const response = await this.makeRequest<{ data?: unknown[] }>({
-        url: 'https://api.x.ai/v1/models',
+        url: `${AI_PROVIDERS.grok.endpoint}/models`,
         method: 'GET',
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: getGrokHeaders(apiKey),
       });
       return Array.isArray(response?.data);
     } catch {

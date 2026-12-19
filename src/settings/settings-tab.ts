@@ -7,6 +7,7 @@ import { App, PluginSettingTab, Setting, Notice } from 'obsidian';
 import type SRSPlugin from '../main';
 import type { AIProvider } from '../core/application/services/ai-service';
 import type { QuestionType } from '../core/domain/entities/quiz';
+import { AI_PROVIDERS } from 'obsidian-llm-shared';
 import { PROVIDER_MODELS } from './settings';
 
 export class SRSSettingTab extends PluginSettingTab {
@@ -59,11 +60,7 @@ export class SRSSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.ai.provider)
           .onChange(async (value) => {
             this.plugin.settings.ai.provider = value as AIProvider;
-            // Change to default model
-            const models = PROVIDER_MODELS[value as AIProvider];
-            if (models && models.length > 0) {
-              this.plugin.settings.ai.model = models[0].id;
-            }
+            this.plugin.settings.ai.model = AI_PROVIDERS[this.plugin.settings.ai.provider].defaultModel;
             await this.plugin.saveSettings();
             this.display(); // Refresh UI
           });

@@ -6,7 +6,6 @@
 import { Plugin, Notice, TFile } from 'obsidian';
 import {
   SRSSettings,
-  DEFAULT_SETTINGS,
   SRSSettingTab,
   migrateSettings,
 } from './settings';
@@ -39,7 +38,7 @@ export { DASHBOARD_VIEW_TYPE };
 const SESSION_DATA_KEY = 'srs-session-data';
 
 export default class SRSPlugin extends Plugin {
-  settings!: SRSSettings;
+  declare settings: SRSSettings;
 
   // Services
   private reviewRepository!: CalloutReviewRepository;
@@ -99,20 +98,23 @@ export default class SRSPlugin extends Plugin {
     const data = await this.loadData();
     const previousModel = (data as Partial<SRSSettings> | null)?.ai?.model;
     this.settings = migrateSettings(data || {});
-    if (previousModel && previousModel !== this.settings.ai.model) {
+    if (data?.ai && previousModel !== this.settings.ai.model) {
       await this.saveData(this.settings);
     }
   }
 
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    await this.saveData({
+      ...this.settings,
+      [SESSION_DATA_KEY]: this.sessionManager.getPersistedData(),
+    });
 
     // Update AI service settings
     this.initializeAI();
   }
 
   async resetSettings(): Promise<void> {
-    this.settings = { ...DEFAULT_SETTINGS };
+    this.settings = migrateSettings({});
     await this.saveSettings();
   }
 
@@ -169,6 +171,7 @@ export default class SRSPlugin extends Plugin {
     const apiKey = this.settings.ai.apiKeys[this.settings.ai.provider];
 
     if (!apiKey) {
+      resetAIService();
       if (this.settings.advanced.debugMode) {
         console.log('[SRS] No API key configured');
       }
