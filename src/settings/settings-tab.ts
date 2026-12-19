@@ -61,6 +61,7 @@ export class SRSSettingTab extends PluginSettingTab {
           .onChange(async (value) => {
             this.plugin.settings.ai.provider = value as AIProvider;
             this.plugin.settings.ai.model = AI_PROVIDERS[this.plugin.settings.ai.provider].defaultModel;
+            delete this.plugin.settings.ai.reasoningEffort;
             await this.plugin.saveSettings();
             this.display(); // Refresh UI
           });
@@ -101,10 +102,15 @@ export class SRSSettingTab extends PluginSettingTab {
         models.forEach((model) => {
           dropdown.addOption(model.id, `${model.name}${model.description ? ` - ${model.description}` : ''}`);
         });
+        const current = this.plugin.settings.ai.model;
+        if (!models.some((model) => model.id === current)) {
+          dropdown.addOption(current, current + ' (custom, price unknown)');
+        }
         dropdown
-          .setValue(this.plugin.settings.ai.model)
+          .setValue(current)
           .onChange(async (value) => {
             this.plugin.settings.ai.model = value;
+            delete this.plugin.settings.ai.reasoningEffort;
             await this.plugin.saveSettings();
           });
       });
@@ -481,7 +487,7 @@ export class SRSSettingTab extends PluginSettingTab {
     const placeholders: Record<AIProvider, string> = {
       openai: 'sk-...',
       claude: 'sk-ant-...',
-      gemini: 'AIza...',
+      gemini: 'Enter API key',
       grok: 'xai-...',
     };
     return placeholders[provider];

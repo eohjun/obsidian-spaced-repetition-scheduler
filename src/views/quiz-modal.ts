@@ -103,7 +103,7 @@ export class QuizModal extends Modal {
         provider = new GeminiProvider();
         break;
       case 'grok':
-        provider = new GrokProvider();
+        provider = new GrokProvider(settings.ai.reasoningEffort);
         break;
       default:
         return;

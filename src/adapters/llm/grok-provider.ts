@@ -1,7 +1,4 @@
-/**
- * GrokProvider
- * xAI Grok API 프로바이더 — 공유 빌더/파서 사용 (OpenAI 호환)
- */
+/** Grok requests use the shared chat completions contract. */
 
 import type {
   LLMMessage,
@@ -19,6 +16,10 @@ import {
 const GROK_API_ENDPOINT = `${AI_PROVIDERS.grok.endpoint}/chat/completions`;
 
 export class GrokProvider extends BaseProvider {
+  constructor(private readonly reasoningEffort?: 'none') {
+    super();
+  }
+
   readonly name = 'Grok';
 
   async generate(
@@ -31,6 +32,7 @@ export class GrokProvider extends BaseProvider {
 
     try {
       const body = buildGrokBody(messages, this.model, {
+        reasoningEffort: this.reasoningEffort,
         maxTokens: options?.maxTokens,
         temperature: options?.temperature,
       });

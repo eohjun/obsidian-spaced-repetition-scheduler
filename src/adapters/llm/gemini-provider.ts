@@ -14,6 +14,7 @@ import {
   buildGeminiBody,
   parseGeminiResponse,
   getGeminiGenerateUrl,
+  getGeminiHeaders,
 } from 'obsidian-llm-shared';
 
 const GEMINI_BASE_URL = AI_PROVIDERS.gemini.endpoint;
@@ -35,12 +36,12 @@ export class GeminiProvider extends BaseProvider {
         temperature: options?.temperature,
       });
 
-      const url = getGeminiGenerateUrl(this.model, this.apiKey, GEMINI_BASE_URL);
+      const url = getGeminiGenerateUrl(this.model);
 
       const json = await this.makeRequest<Record<string, unknown>>({
         url,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getGeminiHeaders(this.apiKey),
         body: JSON.stringify(body),
       });
 
@@ -66,7 +67,8 @@ export class GeminiProvider extends BaseProvider {
   async testApiKey(apiKey: string): Promise<boolean> {
     try {
       const response = await this.makeRequest<{ models?: unknown[] }>({
-        url: `${GEMINI_BASE_URL}/models?key=${apiKey}`,
+        url: `${GEMINI_BASE_URL}/models`,
+        headers: getGeminiHeaders(apiKey),
         method: 'GET',
       });
       return Array.isArray(response?.models);

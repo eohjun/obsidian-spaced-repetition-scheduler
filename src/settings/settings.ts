@@ -5,7 +5,7 @@
 
 import type { QuestionType } from '../core/domain/entities/quiz';
 import type { AIProvider } from '../core/application/services/ai-service';
-import { AI_PROVIDERS, getModelsByProvider, isDeprecatedModel, getModelConfig, getProviderConfig } from 'obsidian-llm-shared';
+import { AI_PROVIDERS, getModelsByProvider, migrateModelSelection, getProviderConfig } from 'obsidian-llm-shared';
 
 // =============================================================================
 // Settings Interface
@@ -35,6 +35,7 @@ export interface AISettings {
   provider: AIProvider;
   apiKeys: Partial<Record<AIProvider, string>>;
   model: string;
+  reasoningEffort?: 'none';
 }
 
 export interface ReviewSettings {
@@ -171,8 +172,7 @@ export function validateSettings(settings: SRSSettings): string[] {
 /**
  * Migrate settings (for version upgrades)
  *
- * Drops deprecated model ids (e.g. gemini-2.0-flash retiring 2026-06-01)
- * by swapping in the lib's current default for that provider.
+ * Preserve custom IDs and any saved Grok non-reasoning choice.
  */
 export function migrateSettings(oldSettings: Partial<SRSSettings>): SRSSettings {
   const merged: SRSSettings = {
@@ -188,12 +188,8 @@ export function migrateSettings(oldSettings: Partial<SRSSettings>): SRSSettings 
     notifications: { ...DEFAULT_SETTINGS.notifications, ...oldSettings.notifications },
     advanced: { ...DEFAULT_SETTINGS.advanced, ...oldSettings.advanced },
   };
-  if (isDeprecatedModel(merged.ai.model) || getModelConfig(merged.ai.model)?.provider !== merged.ai.provider) {
-    const fallback = getProviderConfig(merged.ai.provider)?.defaultModel;
-    if (fallback) {
-      console.warn(`[srs] Migrated invalid model ${merged.ai.model} → ${fallback}`);
-      merged.ai.model = fallback;
-    }
-  }
+  const { provider } = merged.ai;
+  const model = oldSettings.ai?.model || getProviderConfig(provider)?.defaultModel || merged.ai.model;
+  Object.assign(merged.ai, migrateModelSelection(provider, model));
   return merged;
 }

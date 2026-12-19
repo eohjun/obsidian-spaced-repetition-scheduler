@@ -79,7 +79,7 @@ test('loaded provider models and UI options follow the active registry', () => {
     for (const model of [undefined, '', 'retired', other, ...ids]) {
       const saved = { ai: { provider, model, apiKeys: { [provider]: 'fixture' } } };
       const result = migrateSettings(saved);
-      assert.equal(result.ai.model, ids.includes(model) ? model : config.defaultModel);
+      assert.equal(result.ai.model, model || config.defaultModel);
       assert.deepEqual(result.ai.apiKeys, saved.ai.apiKeys);
       assert.equal(saved.ai.model, model);
     }
@@ -88,15 +88,21 @@ test('loaded provider models and UI options follow the active registry', () => {
 
 test('each provider validates without generation and sends its shared default', async () => {
   const calls = [];
+  let reject = false;
   const api = load(`
     export * from './src/adapters/llm';
     export * from 'obsidian-llm-shared';
   `, { requestUrl: async req => {
     calls.push(req);
+    if (reject) return { json: {
+      choices: [{ finish_reason: 'length', message: { content: 'partial' } }],
+      stop_reason: 'refusal', content: [{ type: 'text', text: 'partial' }],
+      candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: 'partial' }] } }],
+    } };
     return { json: {
-      data: [], models: [], choices: [{ message: { content: 'ok' } }],
-      content: [{ type: 'text', text: 'ok' }],
-      candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+      data: [], models: [], choices: [{ finish_reason: 'stop', message: { content: 'ok' } }],
+      stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }],
+      candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'ok' }] } }],
     } };
   } });
   const messages = [{ role: 'system', content: 'system' }, { role: 'user', content: 'prompt' }];
@@ -110,19 +116,87 @@ test('each provider validates without generation and sends its shared default', 
     const response = await adapter.generate(messages);
     assert.equal(response.content, 'ok');
     assert.deepEqual(calls.map(r => r.method), ['GET', 'POST']);
-    assert.equal(calls[0].url.split('?')[0], endpoint + '/models');
+    assert.equal(calls[0].url, endpoint + '/models');
     const request = calls[1];
     const payload = JSON.parse(request.body);
     if (id === 'gemini') {
-      assert.equal(request.url, api.getGeminiGenerateUrl(defaultModel, 'fixture'));
+      assert.equal(request.url, api.getGeminiGenerateUrl(defaultModel));
+      for (const call of calls) {
+        assert.equal(call.headers['x-goog-api-key'], 'fixture');
+        assert.ok(!call.url.includes('?'));
+      }
+      assert.ok(!('temperature' in payload.generationConfig));
       assert.equal(payload.systemInstruction.parts[0].text, 'system');
     } else {
       assert.equal(payload.model, defaultModel);
       assert.equal(request.url, endpoint + (id === 'claude' ? '/messages' : '/chat/completions'));
       assert.equal(request.headers[id === 'claude' ? 'x-api-key' : 'Authorization'],
         id === 'claude' ? 'fixture' : 'Bearer fixture');
-      if (id === 'claude') assert.equal(payload.system, 'system');
-      else assert.deepEqual(payload.messages, messages);
+      assert.ok(!('temperature' in payload));
+      if (id === 'claude') {
+        assert.equal(payload.system, 'system');
+        assert.equal(payload.thinking.type, 'adaptive');
+        for (const call of calls) assert.equal(call.headers['anthropic-version'], '2026-10-21');
+      } else {
+        assert.deepEqual(payload.messages, messages);
+        assert.ok(payload.max_completion_tokens > 0);
+        if (id === 'openai') assert.equal(payload.reasoning_effort, 'none');
+        if (id === 'grok') assert.equal(endpoint, 'https://api.grok.com/v1');
+      }
     }
+    reject = true;
+    const failed = await adapter.generate(messages);
+    assert.equal(failed.success, false);
+    assert.ok(!failed.content);
+    reject = false;
   }
+});
+
+test('migrate known tiers once and keep custom IDs and Grok effort on restart', async () => {
+  let request;
+  const api = load(`
+    export { default as Plugin } from './src/main';
+    export { QuizModal } from './src/views/quiz-modal';
+  `, {
+    Plugin: class {}, Modal: class {}, ItemView: class {}, PluginSettingTab: class {},
+    requestUrl: async req => {
+      request = req;
+      return { json: { choices: [{ finish_reason: 'stop', message: { content: 'ok' } }] } };
+    },
+  });
+  let data, writes;
+  const reload = async () => {
+    const plugin = new api.Plugin();
+    plugin.loadData = async () => structuredClone(data);
+    plugin.saveData = async value => { data = structuredClone(value); writes++; };
+    await plugin.loadSettings();
+    return plugin;
+  };
+  data = null;
+  assert.equal((await reload()).settings.ai.model, 'gpt-6-luna');
+  let plugin;
+  for (const [provider, model, expected] of [
+    ['openai', 'gpt-5.5', 'gpt-6.3-astra'],
+    ['openai', 'gpt-5.4-mini', 'gpt-6.1-terra'],
+    ['claude', 'claude-sonnet-4-6', 'claude-sonnet-5-5'],
+    ['gemini', 'gemini-2.5-pro', 'gemini-helium'],
+    ['grok', 'grok-4', 'grok-4.7'],
+    ['claude', 'custom/Model', 'custom/Model'],
+    ['grok', 'grok-4-1-fast-non-reasoning', 'grok-4.3'],
+  ]) {
+    const ai = { provider, model, apiKeys: { [provider]: 'fixture' }, extra: 1 };
+    data = { ai, other: ['preserved'] };
+    writes = 0;
+    await reload();
+    plugin = await reload();
+    assert.equal(writes, model === expected ? 0 : 1);
+    assert.equal(plugin.settings.ai.model, expected);
+    assert.deepEqual(data, { other: ['preserved'], ai: {
+      ...ai, model: expected, ...(model.endsWith('non-reasoning') ? { reasoningEffort: 'none' } : {}),
+    } });
+  }
+  const quiz = new api.QuizModal({}, plugin, {});
+  quiz.initializeQuizGenerator();
+  await quiz.quizGenerator.provider.generate([{ role: 'user', content: 'topic' }]);
+  assert.equal(JSON.parse(request.body).reasoning_effort, 'none');
 });
